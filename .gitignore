@@ -1,0 +1,9 @@
+# the real config holds the Gotify token — never commit it
+app-updates.conf
+
+# runtime state and logs
+app-updates.enrolled
+*.log
+
+# downloaded packages
+*.ipk

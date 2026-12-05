@@ -1,0 +1,35 @@
+# app-updates.conf — configuration for app-updates.sh
+# Install to /opt/etc/app-updates.conf and chmod 600 (it holds the Gotify token).
+
+# Repos to check, as "URL|name" (name optional, used in logs/notifications).
+# These are the same manifests Homebrew Channel consumes.
+REPOS=(
+  "https://repo.webosbrew.org/api/apps.json|webosbrew"
+)
+
+# Apps allowed to auto-update (--apply only installs ids listed here).
+# Run `app-updates.sh --list-installed` on the TV to discover app ids.
+# Homebrew Channel and its Updater are always excluded regardless.
+WHITELIST=(
+  # "com.webosbrew.homechooser"
+  # "...add Life's Good Without Spying id here (find via --list-installed)"
+)
+
+# Gotify: leave URL or token empty to disable push notifications entirely.
+GOTIFY_URL="https://gotify.example.com"
+GOTIFY_TOKEN="replace-me"
+
+# Also pop a toast on the TV when something updates (yes/no).
+TOAST="yes"
+
+# Log trimming: past this many bytes the oldest content is discarded in place
+# (only the most recent bytes are kept; default 256 KiB).
+#LOG_MAX_BYTES="262144"
+
+# Auto-enroll: automatically add every newly installed homebrew app to the
+# update whitelist. Tracked ids live in /opt/etc/app-updates.enrolled; to stop
+# updating an app, prefix its line with "!" there (it stays out while
+# installed; deleting the line instead would re-enroll it on the next run).
+# Uninstalling an app drops its entry, so a reinstall is enrolled again.
+# Homebrew Channel and its updater are never enrolled.
+AUTO_ENROLL="no"
