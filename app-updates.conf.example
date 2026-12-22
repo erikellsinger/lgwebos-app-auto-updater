@@ -5,12 +5,15 @@
 # These are the same manifests Homebrew Channel consumes.
 REPOS=(
   "https://repo.webosbrew.org/api/apps.json|webosbrew"
+  "https://raw.githubusercontent.com/NicholasBly/youtube-webos/main/repo.json|youtube-extended"
 )
 
 # Apps allowed to auto-update (--apply only installs ids listed here).
 # Run `app-updates.sh --list-installed` on the TV to discover app ids.
 # Homebrew Channel and its Updater are always excluded regardless.
 WHITELIST=(
+  "com.ecklf.luma"
+  "youtube.leanback.v4.webos22"
   # "com.webosbrew.homechooser"
   # "...add Life's Good Without Spying id here (find via --list-installed)"
 )
@@ -22,14 +25,9 @@ GOTIFY_TOKEN="replace-me"
 # Also pop a toast on the TV when something updates (yes/no).
 TOAST="yes"
 
-# Log trimming: past this many bytes the oldest content is discarded in place
-# (only the most recent bytes are kept; default 256 KiB).
-#LOG_MAX_BYTES="262144"
-
-# Auto-enroll: automatically add every newly installed homebrew app to the
-# update whitelist. Tracked ids live in /opt/etc/app-updates.enrolled; to stop
-# updating an app, prefix its line with "!" there (it stays out while
-# installed; deleting the line instead would re-enroll it on the next run).
-# Uninstalling an app drops its entry, so a reinstall is enrolled again.
-# Homebrew Channel and its updater are never enrolled.
-AUTO_ENROLL="no"
+# Install safety (optional; defaults shown).
+# INSTALL_TIMEOUT_MS="300000"
+# MIN_FREE_MB="32"
+# MIN_TMP_MB="256"
+# REPAIR_STALE_STATE="yes"
+# KEEP_FAILED_IPK="yes"
