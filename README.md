@@ -6,21 +6,26 @@ repo manifests, compare versions against what's installed, download the newer
 (`com.webos.appInstallService/dev/install`). When something updates (or fails),
 it can pop a toast on the TV and send a push notification to a Gotify server.
 
-Requirements: a rooted webOS TV with [Entware](https://github.com/Entware/Entware)
-(opkg, bash, jq, curl, cron), optionally a [Gotify](https://gotify.net) server
-for push notifications. Tested on an LG OLED55C2 (webOS 25) rooted with
-[Homebrew Channel](https://github.com/webosbrew/hbchannel).
-
 ## Safety design
 
-- **Opt-in by default**: `--apply` refuses to run with an empty WHITELIST.
-  Nothing updates until you opt each app in, one line in the config — or set
-  `AUTO_ENROLL="yes"` to have newly installed apps enroll themselves.
+- **Whitelist only**: `--apply` refuses to run with an empty WHITELIST. Nothing
+  updates until you opt each app in, one line in the config.
 - **Never touches Homebrew Channel** (`org.webosbrew.hbchannel`) or its Updater
   (`org.webosbrew.safeupdate`), hardcoded exclusion. HBC self-updates have a
   history of root-loss bugs.
 - **sha256 verification** of every downloaded ipk against the hash in the repo
   manifest, same check HBC performs.
+- **Waits for the real result**: 0.3.3 subscribes to the install service and
+  waits for the terminal `installed` state. It does not treat the initial
+  `returnValue:true` as success, and it does not delete the ipk while
+  `appinstalld` is still reading it.
+- **Space preflight**: before installing, it computes the unpacked size from
+  `data.tar.gz` and refuses the update when `/media/developer/apps` lacks that
+  space plus a configurable reserve (`MIN_FREE_MB`, default 32).
+- **Stale-state repair**: if a previous failed install left the package
+  registered at the new version as `half-installed`, 0.3.3 removes only that
+  package's status stanza, after backing up the database to
+  `status.before-app-updates`.
 - **`--check` first**: reports available updates without installing anything.
   Use it manually as your "updates page" any time.
 
@@ -29,7 +34,8 @@ for push notifications. Tested on an LG OLED55C2 (webOS 25) rooted with
 ```sh
 opkg install jq curl cron
 
-# after cloning this repo, copy the two files over, e.g. from your PC:
+# copy app-updates.sh and app-updates.conf.example over, e.g.
+# from your PC:
 #   scp app-updates.sh app-updates.conf.example root@TV_IP:/tmp/
 cp /tmp/app-updates.sh /opt/bin/app-updates.sh && chmod 755 /opt/bin/app-updates.sh
 cp /tmp/app-updates.conf.example /opt/etc/app-updates.conf && chmod 600 /opt/etc/app-updates.conf
@@ -52,6 +58,22 @@ app-updates.sh --apply
 ```
 
 Watch the log at `/opt/var/log/app-updates.log`. It is bounded: past 256 KiB the oldest content is discarded in place (only the most recent bytes are kept); override with `LOG_MAX_BYTES` in the config.
+
+### Install safety knobs
+
+These are optional config overrides:
+
+```sh
+INSTALL_TIMEOUT_MS="300000"   # 5 minutes per package
+MIN_FREE_MB="32"              # reserve kept free on /media/developer/apps
+MIN_TMP_MB="256"              # minimum free space in /tmp for downloads
+REPAIR_STALE_STATE="yes"      # repair half-installed opkg records
+KEEP_FAILED_IPK="yes"         # keep /tmp/app-updates/failed-<id>.ipk
+```
+
+The working ipk is staged in `/tmp/app-updates`, not on the small appstore
+partition. A failed package is kept there for manual retry until the next run
+or a reboot clears `/tmp`.
 
 ## Nightly automation with cron
 
@@ -133,6 +155,36 @@ installed with mode 600; don't commit it anywhere.
 - Version comparison is numeric-segment based, same approach as HBC's
   `versionHigher`. Pre-release suffixes (e.g. "0.8.5 b2") compare numerically
   on their numeric parts.
+
+## Troubleshooting
+
+**Installs fail with `FAILED_IPKG_INSTALL` / "Failed to extract package" (errorCode -5).**
+0.3.3 checks the common causes in order and logs which one stopped it:
+
+- **Stale half-installed record.** A failed attempt can leave the package
+  registered at the new version as `install ok half-installed` while the app
+  directory still holds the old version. Every retry then fails. The script
+  removes only that package's status stanza, after backing up the database to
+  `/media/developer/apps/var/lib/opkg/status.before-app-updates`.
+- **Not enough space.** The script computes the unpacked `data.tar.gz` size and
+  compares it with free space on `/media/developer/apps`, plus `MIN_FREE_MB`.
+  A rejection is logged as `not enough space`, and no install is attempted.
+- **Epoch timestamps.** Some newly built ipks carry zeroed (1970-01-01)
+  timestamps inside their tar archives, which webOS rejects as "implausibly
+  old". The script repacks those with bare ar member names, mode `100644`, and
+  fixed timestamps. It needs GNU tar and `ar`: `opkg install tar binutils`.
+  Without them the original package is installed unchanged.
+
+Check the per-package install transcript at
+`/tmp/app-updates/install-<app-id>.log`, and the system log with
+`grep -iE "appinstall|opkg|ipkg" /var/log/messages | tail -30`.
+
+**A toast claims an update installed but the version never changed.**
+Fixed in 0.3.3. The script waits for the terminal `state:"installed"` event and
+then verifies `.version` in the app's `appinfo.json`. The install service often
+closes the subscription with `returnValue:false` and
+`"install has been disconnected."` after a successful install; that disconnect
+is no longer treated as a failure.
 
 ## License
 
